@@ -1333,7 +1333,7 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     const sheet = $('#sheet');
     const sc = sheet ? sheet.scrollTop : 0;
     openDetail(id);
-    if (sheet) sheet.scrollTop = sc;
+    if (sheet && sc) requestAnimationFrame(() => { sheet.scrollTop = sc; });
   }
   function closeDetailUI() {          // 화면의 ×·바탕·Escape
     if (!$('#modal').classList.contains('on')) return;
