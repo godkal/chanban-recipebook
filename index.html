@@ -246,6 +246,17 @@ h2.sec{font-family:var(--serif);font-size:clamp(21px,3vw,27px);margin:0 0 6px;le
   background:rgba(30,20,14,.62);border-radius:99px;padding:1px 5px}
 .fs .fsi:hover{outline:2px solid var(--accent);outline-offset:-2px}
 .media-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+/* 재생 방식 바 (내장 플레이어 ↔ YouTube ReVanced 앱) */
+.pbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 10px}
+.pbar .switch{font-size:12px;gap:7px}
+.pbar .switch input{width:40px;height:23px}
+.pbar .switch input::after{width:17px;height:17px}
+.pbar .switch input:checked::after{left:20px}
+.pbar select{font-family:var(--sans);font-size:12px;font-weight:600;color:var(--ink-2);background:var(--paper);
+  border:1px solid var(--line-2);border-radius:8px;padding:5px 7px;cursor:pointer}
+.btn.rev{background:#2B211A;border-color:#2B211A;color:#FFF4E4}
+.btn.rev:hover{background:#3D2E23;border-color:#3D2E23;color:#fff}
 .src-line{margin:14px 0 0;font-size:11.5px;color:#7A6759;line-height:1.6}
 .src-line b{color:var(--ink-2);font-weight:600}
 .siblings{margin-top:20px;border-top:1px dashed var(--line-2);padding-top:13px}
@@ -860,6 +871,49 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     sub: 'long', q2: '', detailId: null
   };
 
+  /* ---------- 영상 재생 방식 (내장 플레이어 ↔ YouTube ReVanced 앱) ----------
+     안드로이드 크롬·PWA 에서는 intent:// 스킴으로 ReVanced 앱을 해당 시각부터 바로 부른다.
+     기본 패키지는 app.revanced.android.youtube, 포크(RVX·Morphe)나 앱 선택창도 고를 수 있다.
+     선택은 localStorage(cb_player_v1)에 남고, 안드로이드 밖에서는 항상 내장/일반 링크로 동작한다. */
+  const ANDROID = /android/i.test(navigator.userAgent || '');
+  const PKGS = [
+    ['app.revanced.android.youtube', 'ReVanced'],
+    ['app.rvx.android.youtube', 'RVX'],
+    ['app.morphe.android.youtube', 'Morphe'],
+    ['auto', '앱 선택창']
+  ];
+  const pl = Object.assign({ rev: ANDROID, pkg: 'app.revanced.android.youtube' }, LS.get('cb_player_v1', {}));
+  if (!PKGS.some(p => p[0] === pl.pkg)) pl.pkg = 'app.revanced.android.youtube';
+  const revOn = () => ANDROID && !!pl.rev;
+  function savePlayer() { LS.set('cb_player_v1', { rev: !!pl.rev, pkg: pl.pkg }); }
+  function intentFor(path, fallback) {
+    const tail = `S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
+    return pl.pkg === 'auto'
+      ? `${path}#Intent;scheme=https;action=android.intent.action.VIEW;${tail}`
+      : `${path}#Intent;scheme=https;package=${pl.pkg};${tail}`;
+  }
+  function intentURL(id, t, shorts) {
+    const s = Math.max(0, Math.round(t || 0));
+    return shorts
+      ? intentFor(`intent://www.youtube.com/shorts/${id}`, `https://www.youtube.com/shorts/${id}`)
+      : intentFor(`intent://www.youtube.com/watch?v=${id}&t=${s}s`, watchURL(id, s));
+  }
+  const shortsIntentURL = id => intentURL(id, 0, true);
+  function videoHref(id, t) { return revOn() ? intentURL(id, t) : watchURL(id, t); }
+  function openRevanced(id, t, shorts) {
+    const url = intentURL(id, t, shorts);
+    try {
+      const a = document.createElement('a');
+      a.href = url; a.style.display = 'none';
+      (document.body || document.documentElement).appendChild(a);
+      a.click();
+      if (a.parentNode) a.parentNode.removeChild(a);
+    } catch (e) {
+      try { location.href = url; } catch (e2) {}
+    }
+    return url;
+  }
+
   /* ---------- 유틸 ---------- */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtN = v => {
@@ -1078,19 +1132,29 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     const c = CAT[r.cat] || { label: '' };
     const embed = `https://www.youtube.com/embed/${r.video}?start=${r.start}&autoplay=1&rel=0&modestbranding=1`;
     const startURL = watchURL(r.video, r.start);
+    const revNow = revOn();
+    const intentStart = intentURL(r.video, r.start);
     const stN = (r.stills || []).length;
-    const mediaNote = (canEmbed
-      ? 'ⓘ 임베드 영상이 재생되지 않으면 <b>유튜브에서 열기</b>를 눌러 주세요.'
-      : 'ⓘ 누르면 유튜브 앱 또는 새 창에서 해당 요리 시작 지점부터 바로 재생됩니다.')
+    const mediaNote = (revNow
+      ? `ⓘ 재생을 누르면 <b>YouTube ReVanced</b> 앱에서 ${mmss(r.start)}부터 바로 열립니다. 앱이 없으면 유튜브 웹으로 열립니다.`
+      : canEmbed
+        ? 'ⓘ 임베드 영상이 재생되지 않으면 <b>유튜브에서 열기</b>를 눌러 주세요.'
+        : 'ⓘ 누르면 유튜브 앱 또는 새 창에서 해당 요리 시작 지점부터 바로 재생됩니다.')
       + (stN ? ` ⓘ <b>만드는 법</b>에 이 영상에서 직접 캡처한 단계 사진 ${stN}장이 있습니다.` : '');
-    const playBtn = canEmbed
-      ? `<button class="playbtn" id="playBtn" aria-label="영상 재생"><span>▶</span></button>`
-      : `<a class="playbtn" id="playBtn" href="${startURL}" target="_blank" rel="noopener noreferrer" aria-label="유튜브에서 ${mmss(r.start)}부터 재생"><span>▶</span></a>`;
+    const playBtn = revNow
+      ? `<a class="playbtn" id="playBtn" href="${esc(intentStart)}" aria-label="ReVanced 앱에서 ${mmss(r.start)}부터 재생"><span>▶</span></a>`
+      : canEmbed
+        ? `<button class="playbtn" id="playBtn" aria-label="영상 재생"><span>▶</span></button>`
+        : `<a class="playbtn" id="playBtn" href="${startURL}" target="_blank" rel="noopener noreferrer" aria-label="유튜브에서 ${mmss(r.start)}부터 재생"><span>▶</span></a>`;
     const sibs = sameVideo(r);
 
     $('#detail').innerHTML = `
       <div class="detail">
         <div class="detail-media">
+          ${ANDROID ? `<div class="pbar">
+            <label class="switch"><input type="checkbox" id="revSw"${pl.rev ? ' checked' : ''}><span>ReVanced 앱으로 바로 열기</span></label>
+            <select id="revPkg" aria-label="ReVanced 앱 종류">${PKGS.map(p => `<option value="${p[0]}"${p[0] === pl.pkg ? ' selected' : ''}>${p[1]}</option>`).join('')}</select>
+          </div>` : ''}
           <div class="player" id="player">
             ${imgTag(r.video, 'maxresdefault', '', r.title)}
             ${playBtn}
@@ -1103,7 +1167,8 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
                 <img src="${s.src}" alt="${esc(r.title)} ${i + 1}단계" loading="lazy"><i>${i + 1}</i></button>`).join('')}</div>
           </div>` : ''}
           <div class="media-links">
-            <a class="btn sm solid" href="${startURL}" target="_blank" rel="noopener noreferrer">▶ 유튜브에서 열기</a>
+            ${ANDROID ? `<a class="btn sm${revNow ? ' rev' : ''}" href="${esc(intentStart)}">▶ ReVanced로 열기</a>` : ''}
+            <a class="btn sm${revNow ? '' : ' solid'}" href="${startURL}" target="_blank" rel="noopener noreferrer">▶ 유튜브에서 열기</a>
             <button class="btn sm" id="seekStart">이 요리 시작 지점(${mmss(r.start)})부터</button>
           </div>
           ${VIDINFO[r.video] ? `<p class="src-line">원본 영상 ${VIDNO[r.video]} · <b>${esc(VIDINFO[r.video].title)}</b><br>${esc(VIDINFO[r.video].date)} · ${esc(VIDINFO[r.video].dur)}</p>` : ''}
@@ -1167,8 +1232,14 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     $('#sheet').scrollTop = 0;
     if (!already) histPush();
 
-    // 영상 재생 · 웹서버(http/https)에서는 페이지 안 iframe, 로컬 파일에서는 유튜브 앱·새 창
-    if (canEmbed) {
+    // 영상 재생 · ReVanced 모드에서는 intent:// 로 앱을 해당 시점부터 바로 부른다
+    if (revNow) {
+      // <a href="intent://…"> 가 앱을 부른다. 포스터 여백을 눌러도 같은 지점으로.
+      $('#player').addEventListener('click', e => {
+        if (e.target && e.target.closest && e.target.closest('a')) return;
+        openRevanced(r.video, r.start);
+      });
+    } else if (canEmbed) {
       $('#playBtn').addEventListener('click', () => {
         $('#player').innerHTML = `<iframe src="${embed}" title="${esc(r.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
       });
@@ -1181,12 +1252,26 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     }
 
     function seek(t) {
+      if (revOn()) { openRevanced(r.video, t); return; }
       if (!canEmbed) { openYouTube(r.video, t); return; }
       $('#player').innerHTML = `<iframe src="https://www.youtube.com/embed/${r.video}?start=${t}&autoplay=1&rel=0&modestbranding=1" title="${esc(r.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
       $('#player').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     $('#seekStart').addEventListener('click', () => seek(r.start));
     curSeek = seek;
+    // 재생 방식 토글 · ReVanced 앱 종류 — 저장하고 상세를 다시 그린다(읽던 위치 유지)
+    const revSw = $('#revSw');
+    if (revSw) revSw.addEventListener('change', e => {
+      pl.rev = !!e.target.checked; savePlayer();
+      redrawDetail(id);
+      toast(pl.rev ? '이제 ▶ 를 누르면 ReVanced 앱으로 열려요' : '페이지 안 플레이어로 재생해요');
+    });
+    const revPkg = $('#revPkg');
+    if (revPkg) revPkg.addEventListener('change', e => {
+      pl.pkg = e.target.value; savePlayer();
+      redrawDetail(id);
+      toast('ReVanced 앱 · ' + (PKGS.filter(p => p[0] === pl.pkg)[0] || ['', ''])[1]);
+    });
     $$('.sib').forEach(b => b.addEventListener('click', () => openDetail(b.dataset.sib)));
     $$('#steps .stepstill').forEach(b => b.addEventListener('click', e => {
       e.stopPropagation();
@@ -1243,6 +1328,12 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     if (!$('#lightbox').classList.contains('on')) document.body.classList.remove('locked');
     $('#detail').innerHTML = '';
     state.detailId = null;
+  }
+  function redrawDetail(id) {          // 토글·패키지 변경 후 같은 자리에서 다시 그리기
+    const sheet = $('#sheet');
+    const sc = sheet ? sheet.scrollTop : 0;
+    openDetail(id);
+    if (sheet) sheet.scrollTop = sc;
   }
   function closeDetailUI() {          // 화면의 ×·바탕·Escape
     if (!$('#modal').classList.contains('on')) return;
@@ -1360,7 +1451,7 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
         <div class="body">
           <div class="ings" data-ing="${i}">${ingsHTML(s.ingGroups, k)}</div>
           <div class="link">
-            <a class="btn sm" href="https://www.youtube.com/watch?v=${s.video}&t=${s.start}s" target="_blank" rel="noopener">▶ 원본 영상</a>
+            <a class="btn sm" href="${esc(videoHref(s.video, s.start))}" data-yt="${s.video}" data-t="${s.start}"${revOn() ? '' : ' target="_blank" rel="noopener"'}>▶ 원본 영상</a>
           </div>
         </div>
       </div>`;
@@ -1431,26 +1522,30 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
         const hay = (v.title + ' ' + v.chapters.map(c => c.name).join(' ')).toLowerCase();
         return q.split(/\s+/).every(w => hay.indexOf(w) >= 0);
       });
-      $('#vlist').innerHTML = rows.map(v => `
+      $('#vlist').innerHTML = rows.map(v => {
+        const vh = esc(videoHref(v.id, 0));
+        const va = revOn() ? '' : ' target="_blank" rel="noopener"';
+        return `
         <div class="vrow">
-          <a class="th" href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">
+          <a class="th" href="${vh}" data-yt="${v.id}" data-t="0"${va}>
             ${imgTag(v.id, 'mqdefault', '', v.title)}<span class="dur">${esc(v.dur)}</span></a>
           <div>
-            <h4><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="color:inherit">${esc(v.title)}</a></h4>
+            <h4><a href="${vh}" data-yt="${v.id}" data-t="0"${va} style="color:inherit">${esc(v.title)}</a></h4>
             <div class="m"><span>${esc(v.date)}</span><span>· 챕터 ${v.chapters.length}</span>
               ${v.info ? '<span class="taginfo">정보성</span>' : ''}</div>
             <div class="chapters">${v.chapters.length
-              ? v.chapters.map(c => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}<i>${mmss(c.start)}</i></a>`).join('')
+              ? v.chapters.map(c => `<a href="${esc(revOn() ? intentURL(v.id, c.start) : c.url)}" data-yt="${v.id}" data-t="${c.start}"${revOn() ? '' : ' target="_blank" rel="noopener"'}>${esc(c.name)}<i>${mmss(c.start)}</i></a>`).join('')
               : '<span style="font-size:11.5px;color:var(--ink-3)">챕터 없음 — 한 가지 요리 영상</span>'}</div>
           </div>
-        </div>`).join('');
+        </div>`;
+      }).join('');
       $('#count2').textContent = `${rows.length}편`;
       $('#empty2').hidden = rows.length > 0;
     } else {
       $('#vlist').hidden = true; $('#slist').hidden = false;
       const rows = D.shorts.filter(s => !q || (s.title + ' ' + s.views).toLowerCase().indexOf(q) >= 0);
       $('#slist').innerHTML = rows.map(s => `
-        <a class="short" href="${esc(s.url)}" target="_blank" rel="noopener">
+        <a class="short" href="${esc(revOn() ? shortsIntentURL(s.id) : s.url)}" data-yt="${s.id}" data-shorts="1"${revOn() ? '' : ' target="_blank" rel="noopener"'}>
           ${imgTag(s.id, 'mqdefault', '', s.title)}
           <div class="b"><p class="t">${esc(s.title)}</p>
           <div class="v"><span>조회 ${esc(s.views)}</span><span>#${s.no}</span></div></div>
@@ -1580,6 +1675,14 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
       });
     }
   }
+
+  /* 유튜브 링크는 ReVanced 모드에서 intent:// 로 가로챈다 (화면을 그린 뒤 설정을 바꿔도 동작) */
+  document.addEventListener('click', e => {
+    const a = e.target && e.target.closest ? e.target.closest('a[data-yt]') : null;
+    if (!a || !revOn()) return;
+    e.preventDefault();
+    openRevanced(a.dataset.yt, parseInt(a.dataset.t || '0', 10), a.dataset.shorts === '1');
+  });
 
   document.addEventListener('DOMContentLoaded', init);
 })();
