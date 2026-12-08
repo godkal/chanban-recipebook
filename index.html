@@ -263,8 +263,43 @@ h2.sec{font-family:var(--serif);font-size:clamp(21px,3vw,27px);margin:0 0 6px;le
 .dmeta span{background:var(--paper-2);border:1px solid var(--line);border-radius:99px;padding:4px 10px}
 
 .scaler{margin:18px 0 6px;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px}
-.scaler .lbl{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--ink-3);margin-bottom:8px}
+.scaler .lbl{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--ink-3);margin-bottom:6px}
 .scaler .lbl b{color:var(--ink);font-size:13px}
+/* 분량 슬라이더 */
+.sc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 2px}
+.sc-val{font-size:22px;font-weight:800;color:var(--accent);line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.sc-val b{font-size:22px;font-weight:800}
+.sc-reset{border:1px solid var(--line-2);background:var(--paper);color:var(--ink-2);border-radius:99px;
+  padding:6px 12px;font-size:12px;font-weight:700;line-height:1.2;transition:.12s;white-space:nowrap}
+.sc-reset:hover:not(:disabled){border-color:var(--accent);color:var(--accent-2)}
+.sc-reset:disabled{opacity:.38}
+.sc-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:38px;margin:2px 0 0;
+  background:transparent;cursor:pointer;touch-action:pan-y}
+.sc-range::-webkit-slider-runnable-track{height:8px;border-radius:99px;
+  background:linear-gradient(90deg,var(--accent) 0,var(--accent) var(--p,0%),var(--line-2) var(--p,0%),var(--line-2) 100%)}
+.sc-range::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:var(--accent);
+  border:3px solid #fff;box-shadow:0 2px 8px rgba(60,40,25,.32),0 0 0 1px rgba(193,80,46,.12);margin-top:-11px}
+.sc-range::-moz-range-track{height:8px;border-radius:99px;background:var(--line-2)}
+.sc-range::-moz-range-progress{height:8px;border-radius:99px;background:var(--accent)}
+.sc-range::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--accent);border:3px solid #fff;
+  box-shadow:0 2px 8px rgba(60,40,25,.32)}
+@media (pointer:coarse){.sc-range{height:44px}.sc-range::-webkit-slider-thumb{width:32px;height:32px;margin-top:-12px}
+  .sc-compact .sc-range{height:38px}.sc-compact .sc-range::-webkit-slider-thumb{width:28px;height:28px;margin-top:-10px}}
+.sc-range:focus{outline:none}
+.sc-range:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var(--accent-soft),0 2px 8px rgba(60,40,25,.32)}
+.sc-ticks{position:relative;height:15px;margin:-2px 2px 6px;font-size:10.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.sc-ticks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.sc-hint{margin:6px 0 0;font-size:11px;color:var(--ink-3)}
+.sc-compact .sc-top{margin:8px 0 0}
+.sc-compact .sc-val,.sc-compact .sc-val b{font-size:17px}
+.sc-compact .sc-reset{padding:4px 9px;font-size:11px}
+.sc-compact .sc-range{height:32px;margin-top:0}
+.sc-compact .sc-range::-webkit-slider-thumb{width:26px;height:26px;margin-top:-9px}
+.sc-compact .sc-ticks{display:none}
+.sc-compact .seg{margin-top:6px}
+.sc-compact .seg button{padding:5px 2px;font-size:11px;border-radius:7px}
+.block h4 .kb{margin-left:2px;font-family:var(--sans);font-size:11.5px;font-weight:800;color:var(--accent);
+  background:var(--accent-soft);border-radius:99px;padding:2px 8px;letter-spacing:0;line-height:1.5}
 .seg{display:flex;gap:5px;flex-wrap:wrap}
 .seg button{
   flex:1 1 0;min-width:46px;border:1px solid var(--line-2);background:var(--paper);border-radius:9px;
@@ -273,7 +308,9 @@ h2.sec{font-family:var(--serif);font-size:clamp(21px,3vw,27px);margin:0 0 6px;le
 .seg button:hover{border-color:var(--accent);color:var(--accent-2)}
 .seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#FFF4E9;
   box-shadow:0 4px 12px -6px rgba(193,80,46,.8)}
-@media (max-width:520px){.detail .seg{display:grid;grid-template-columns:repeat(3,1fr)}.detail .seg button{min-width:0}}
+@media (max-width:520px){.detail .seg{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.detail .seg button{min-width:0;padding:8px 0;font-size:11.5px}}
+@media (max-width:380px){.detail .seg button{font-size:11px}}
+.sauce .sc .seg{grid-template-columns:repeat(6,1fr)}
 
 .block{margin-top:22px}
 .block h4{font-family:var(--serif);font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px;
@@ -829,13 +866,100 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     const r = Math.round(v * 100) / 100;
     return Math.abs(r - Math.round(r)) < 1e-9 ? String(Math.round(r)) : String(r);
   };
-  const NUMRE = /(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?))?/g;
+  /* 분량 숫자 정리: 어떤 배수에서도 요리에 쓸 수 있는 값으로 만든다.
+     - 10 이상은 정수(g·ml), 1000 이상은 콤마
+     - 1/4·1/3·1/2·2/3·3/4 에 가까우면 분수로
+     - 아니면 0.05 단위 소수 — 1.3333333 같은 긴 소수는 나오지 않는다 */
+  const QFRAC = [[0.25, '1/4'], [1 / 3, '1/3'], [0.5, '1/2'], [2 / 3, '2/3'], [0.75, '3/4']];
+  const grp = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  function fmtQty(v) {
+    if (!isFinite(v)) return '';
+    if (v <= 0) return '0';
+    if (v >= 10) return grp(Math.round(v));
+    const r = Math.round(v * 20) / 20;
+    let whole = Math.floor(r + 1e-9);
+    let frac = Math.round((r - whole) * 1000) / 1000;
+    const tolInt = Math.max(0.04, r * 0.03);
+    const tolFrac = 0.035;
+    if (frac <= tolInt) frac = 0;
+    else if (frac >= 1 - tolInt) { whole += 1; frac = 0; }
+    else {
+      const hit = QFRAC.find(f => Math.abs(frac - f[0]) <= tolFrac);
+      if (hit) frac = hit[0];
+    }
+    if (!frac) return grp(whole);
+    const fs = (QFRAC.find(f => Math.abs(f[0] - frac) < 1e-9) || [])[1];
+    if (fs) return (whole ? grp(whole) + ' ' : '') + fs;
+    return (whole + frac).toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+  }
+  const NUMRE = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?))?/g;
   function scaleText(s, k) {
     if (!s || k === 1) return s;
     return String(s).replace(NUMRE, (m, a, b) => {
-      const v = b ? parseFloat(a) / parseFloat(b) : parseFloat(a);
-      return fmtN(v * k);
+      const num = t => parseFloat(String(t).replace(/,/g, ''));
+      const v = b ? num(a) / num(b) : num(a);
+      return fmtQty(v * k);
     });
+  }
+
+  /* ---------- 분량 슬라이더 (0.25배 ~ 5배 자유 조절) ----------
+     로그 간격으로 배치해 1배가 가운데 오게 하고, 0.05배 단위로 스냅한다. */
+  const SC_MIN = 0.25, SC_MAX = 5, SC_SPAN = Math.log(SC_MAX / SC_MIN), SC_POS = 1000;
+  const SC_PRESETS = [0.5, 1, 1.5, 2, 3, 4];
+  const snapK = k => Math.min(SC_MAX, Math.max(SC_MIN, Math.round(k * 20) / 20));
+  const kToPos = k => Math.round(SC_POS * Math.log(k / SC_MIN) / SC_SPAN);
+  const posToK = p => SC_MIN * Math.exp(SC_SPAN * p / SC_POS);
+  const kLabel = k => String(+k.toFixed(2));
+  function scalerHTML(k, opts) {
+    const o = opts || {};
+    const pos = kToPos(k), pct = pos / SC_POS * 100;
+    const ticks = [0.25, 0.5, 1, 2, 3, 5].map(v => {
+      const x = kToPos(v) / SC_POS * 100;
+      const st = x <= 3 ? 'left:0;transform:none' : x >= 97 ? 'left:auto;right:0;transform:none' : `left:${x.toFixed(2)}%`;
+      return `<span style="${st}">${v}</span>`;
+    }).join('');
+    return `
+      <div class="sc-top">
+        <span class="sc-val"><b data-scval>${kLabel(k)}</b>배</span>
+        <button class="sc-reset" type="button" data-screset${k === 1 ? ' disabled' : ''}>↺ 1배로</button>
+      </div>
+      <input class="sc-range" type="range" min="0" max="${SC_POS}" step="1" value="${pos}" style="--p:${pct.toFixed(2)}%" aria-label="분량 배수" aria-valuetext="${kLabel(k)}배">
+      <div class="sc-ticks" aria-hidden="true">${ticks}</div>
+      <div class="seg" data-seg>${SC_PRESETS.map(v =>
+        `<button type="button" data-k="${v}" aria-pressed="${k === v}">${v}x</button>`).join('')}</div>
+      ${o.hint ? `<p class="sc-hint">슬라이더를 끌어 0.25배~5배까지 자유롭게 조절됩니다.</p>` : ''}`;
+  }
+  function bindScaler(root, k0, onChange) {
+    if (!root) return null;
+    const range = root.querySelector('.sc-range');
+    const val = root.querySelector('[data-scval]');
+    const reset = root.querySelector('[data-screset]');
+    const chips = $$('[data-seg] button', root);
+    let k = snapK(k0 || 1);
+    function paint(nk, flash, sync) {
+      k = snapK(nk);
+      if (val) val.textContent = kLabel(k);
+      if (range) {
+        if (sync !== false) range.value = String(kToPos(k));
+        range.style.setProperty('--p', (kToPos(k) / SC_POS * 100).toFixed(2) + '%');
+        range.setAttribute('aria-valuetext', kLabel(k) + '배');
+      }
+      chips.forEach(b => b.setAttribute('aria-pressed', String(parseFloat(b.dataset.k) === k)));
+      if (reset) reset.disabled = k === 1;
+      onChange(k, !!flash);
+    }
+    range.addEventListener('input', () => paint(posToK(+range.value), false, false));
+    range.addEventListener('keydown', e => {
+      if (e.key === 'Home') { e.preventDefault(); return paint(SC_MIN, false); }
+      if (e.key === 'End') { e.preventDefault(); return paint(SC_MAX, false); }
+      const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      paint(k + d * (e.shiftKey ? 0.5 : 0.05), false);
+    });
+    chips.forEach(b => b.addEventListener('click', () => paint(parseFloat(b.dataset.k), true)));
+    if (reset) reset.addEventListener('click', () => paint(1, true));
+    return { get: () => k, set: paint };
   }
   const QSTART = /(\d|약간|조금|한\s?줌|한\s?스푼|한\s?개|반\s?꼬집|적당량|분량은)/;
   function splitIng(s) {
@@ -998,12 +1122,11 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
 
           <div class="scaler">
             <div class="lbl"><b>분량 조절</b><span>1배 = 영상에 나온 그대로</span></div>
-            <div class="seg" id="seg">${[0.5, 1, 1.5, 2, 3, 4].map(v =>
-              `<button data-k="${v}" aria-pressed="${k === v}">${v}x</button>`).join('')}</div>
+            ${scalerHTML(k, { hint: true })}
           </div>
 
           <div class="block">
-            <h4>재료</h4>
+            <h4>재료<span class="kb" id="ingK"${k === 1 ? ' hidden' : ''}>×${kLabel(k)}</span></h4>
             <div id="ings">${ingsHTML(r.ingGroups, k)}</div>
           </div>
 
@@ -1075,16 +1198,16 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
       openLightbox(img ? img.getAttribute('src') : '', b.dataset.cap, parseInt(b.dataset.t, 10));
     }));
 
-    // 배수
-    $$('#seg button').forEach(b => b.addEventListener('click', () => {
-      const kk = parseFloat(b.dataset.k);
-      state.scale[id] = kk;
-      $$('#seg button').forEach(x => x.setAttribute('aria-pressed', String(parseFloat(x.dataset.k) === kk)));
+    // 분량 배수 — 슬라이더 · 프리셋 칩 · 1배로 되돌리기
+    const ingK = $('#ingK');
+    bindScaler($('.scaler', $('#detail')), k, (nk, flash) => {
+      state.scale[id] = nk;
       $$('#ings .qt').forEach(q => {
-        q.textContent = scaleText(q.dataset.q, kk);
-        q.classList.remove('flash'); void q.offsetWidth; q.classList.add('flash');
+        q.textContent = scaleText(q.dataset.q, nk);
+        if (flash) { q.classList.remove('flash'); void q.offsetWidth; q.classList.add('flash'); }
       });
-    }));
+      if (ingK) { ingK.textContent = '×' + kLabel(nk); ingK.hidden = nk === 1; }
+    });
 
     // 단계 체크
     $$('#steps .step').forEach(li => li.addEventListener('click', e => {
@@ -1231,8 +1354,7 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
       return `<div class="sauce">
         <div class="top">
           <h3>${esc(s.name)} <span class="stars">${'★'.repeat(s.stars)}</span></h3>
-          <div class="seg" data-sauce="${i}" style="margin-top:10px">${[0.5, 1, 1.5, 2, 3, 4].map(v =>
-            `<button data-k="${v}" aria-pressed="${k === v}">${v}x</button>`).join('')}</div>
+          <div class="sc sc-compact" data-sauce="${i}">${scalerHTML(k)}</div>
         </div>
         <p class="desc">${esc(s.desc)}</p>
         <div class="body">
@@ -1244,16 +1366,17 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
       </div>`;
     }).join('');
 
-    $$('#sauceGrid .seg').forEach(seg => seg.addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b) return;
-      const i = +seg.dataset.sauce, k = parseFloat(b.dataset.k);
-      state.scale['s' + i] = k;
-      $$('button', seg).forEach(x => x.setAttribute('aria-pressed', String(parseFloat(x.dataset.k) === k)));
-      $$(`[data-ing="${i}"] .qt`).forEach(q => {
-        q.textContent = scaleText(q.dataset.q, k);
-        q.classList.remove('flash'); void q.offsetWidth; q.classList.add('flash');
+    $$('#sauceGrid .sc[data-sauce]').forEach(root => {
+      const i = +root.dataset.sauce;
+      const box = $(`[data-ing="${i}"]`);
+      bindScaler(root, state.scale['s' + i] || 1, (nk, flash) => {
+        state.scale['s' + i] = nk;
+        $$('.qt', box).forEach(q => {
+          q.textContent = scaleText(q.dataset.q, nk);
+          if (flash) { q.classList.remove('flash'); void q.offsetWidth; q.classList.add('flash'); }
+        });
       });
-    }));
+    });
   }
 
   function shopItem(key, name, qty, note) {
