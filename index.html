@@ -280,6 +280,9 @@ h2.sec{font-family:var(--serif);font-size:clamp(21px,3vw,27px);margin:0 0 6px;le
 .sc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 2px}
 .sc-val{font-size:22px;font-weight:800;color:var(--accent);line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
 .sc-val b{font-size:22px;font-weight:800}
+.sc-val .sc-anchor{display:inline-block;margin-left:7px;font-size:11px;font-weight:700;color:var(--accent-2);
+  background:var(--accent-soft);border-radius:99px;padding:2px 8px;letter-spacing:0;vertical-align:3px;white-space:nowrap}
+.sc-val .sc-anchor[hidden]{display:none}
 .sc-reset{border:1px solid var(--line-2);background:var(--paper);color:var(--ink-2);border-radius:99px;
   padding:6px 12px;font-size:12px;font-weight:700;line-height:1.2;transition:.12s;white-space:nowrap}
 .sc-reset:hover:not(:disabled){border-color:var(--accent);color:var(--accent-2)}
@@ -338,6 +341,26 @@ h2.sec{font-family:var(--serif);font-size:clamp(21px,3vw,27px);margin:0 0 6px;le
 .ing-list .qt{font-variant-numeric:tabular-nums;color:var(--accent-2);font-weight:700;font-size:13.5px;text-align:right}
 .ing-list .qt.flash{animation:flash .5s ease}
 @keyframes flash{0%{background:var(--accent-soft)}100%{background:transparent}}
+/* 재료 수량 직접 입력 — 수량 칩을 누르면 − 입력 + 로 바뀌고, 그 재료 기준으로 나머지가 다시 계산된다 */
+.ing-list .qwrap{display:flex;align-items:center;justify-content:flex-end;gap:5px;min-width:0}
+.ing-list .qview{border:0;background:rgba(193,80,46,.08);padding:3px 9px;margin:0;font-family:inherit;
+  font-size:13px;font-weight:700;color:var(--accent-2);font-variant-numeric:tabular-nums;line-height:1.35;
+  border-radius:99px;cursor:pointer;white-space:nowrap}
+.ing-list .qview:active{background:rgba(193,80,46,.2)}
+.ing-list li.editing{background:rgba(193,80,46,.07);border-radius:9px}
+.ing-list li.editing .qview{display:none}
+.qedit{display:none;align-items:center;gap:5px}
+.ing-list li.editing .qedit{display:inline-flex}
+.qs{width:30px;height:30px;border-radius:9px;border:1px solid var(--line-2);background:#fff;color:var(--ink-2);
+  font-size:17px;font-weight:800;line-height:1;display:grid;place-items:center;padding:0;cursor:pointer;font-family:var(--sans)}
+.qs:active{background:rgba(193,80,46,.14);border-color:var(--accent);color:var(--accent-2)}
+.qin{width:58px;height:32px;border:1.5px solid var(--accent);border-radius:9px;padding:0 3px;font-family:var(--sans);
+  font-size:16px;font-weight:800;color:var(--ink);text-align:center;background:#fff;font-variant-numeric:tabular-nums}
+.qin:focus{outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+.qu{font-size:11.5px;font-weight:700;color:var(--ink-3);white-space:nowrap}
+.ing-hint{margin:-2px 0 10px;font-size:11px;color:var(--ink-3);line-height:1.55}
+.ing-hint b{color:var(--accent-2);font-weight:700}
+@media (max-width:400px){.qin{width:52px}.qs{width:28px;height:28px;font-size:16px}}
 .ing-sub{margin:10px 0 0;padding:8px 12px;background:var(--paper-2);border-radius:10px;border:1px dashed var(--line-2)}
 .ing-sub .t{font-size:11.5px;font-weight:800;color:var(--accent);letter-spacing:.02em;margin-bottom:2px}
 
@@ -864,6 +887,7 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
   const state = {
     tab: 'book', cat: 'all', q: '',
     scale: {},                                       // recipeId -> 배수
+    anchor: {},                                      // recipeId -> {name, base, unit, qty} 기준 재료
     done: LS.get('cb_steps_v1', {}),                 // recipeId -> [true,...]
     pantry: LS.get('cb_pantry_v1', true),
     picks: new Set(LS.get('cb_picks_v1', [])),
@@ -956,32 +980,189 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     });
   }
 
-  /* ---------- 분량 슬라이더 (0.25배 ~ 5배 자유 조절) ----------
-     로그 간격으로 배치해 1배가 가운데 오게 하고, 0.05배 단위로 스냅한다. */
-  const SC_MIN = 0.25, SC_MAX = 5, SC_SPAN = Math.log(SC_MAX / SC_MIN), SC_POS = 1000;
+  /* ---------- 재료 하나를 기준으로 되계산 ----------
+     '계란 6알' → {base:6, unit:'알'}. 숫자로 읽히는 재료는 수량을 직접 고칠 수 있고,
+     고친 값 ÷ 원래 수량 이 곧 배수가 된다. '약간'·'적당량'·'영상 참고'처럼 수량이 없는
+     재료와 범위(7~8개)는 그대로 둔다. */
+  const KOR_NUM = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10, '반': 0.5 };
+  const QTY_RE = /^(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?))?(?:\s*[~∼\-–]\s*(\d+(?:\.\d+)?))?\s*(.*)$/;
+  function parseQty(s) {
+    const raw = String(s == null ? '' : s).trim();
+    if (!raw) return null;
+    const m = raw.match(QTY_RE);
+    if (m) {
+      const a = parseFloat(String(m[1]).replace(/,/g, ''));
+      const base = m[2] ? a / parseFloat(m[2]) : a;
+      if (!isFinite(base) || base <= 0) return null;
+      return { base: base, hi: m[3] ? parseFloat(m[3]) : null, unit: (m[4] || '').trim(), range: !!m[3] };
+    }
+    const k = raw.match(/^(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|반)\s*(.*)$/);
+    if (k && KOR_NUM[k[1]] != null) {
+      const unit = (k[2] || '').trim();
+      if (!unit) return null;                 // '반' 하나만 있는 건 재료 이름일 수 있다
+      return { base: KOR_NUM[k[1]], hi: null, unit: unit, range: false };
+    }
+    return null;
+  }
+  const numIn = v => String(Math.round(v * 1000) / 1000);
+  function parseNumInput(sx) {                 // '1', '0.5', '1/2', '1 1/2' 모두 받는다
+    const s = String(sx == null ? '' : sx).replace(/,/g, '').trim();
+    let m = s.match(/^(\d+(?:\.\d+)?)\s+(\d+)\s*\/\s*(\d+)$/);
+    if (m) return +m[1] + (+m[2] / +m[3]);
+    m = s.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+    if (m) return +m[1] / +m[2];
+    m = s.match(/^(\d+(?:\.\d+)?)$/);
+    if (m) return +m[1];
+    return NaN;
+  }
+  function stepForUnit(unit, base) {           // − + 를 한 번 누를 때 움직이는 양
+    const u = String(unit || '').replace(/\s/g, '');
+    if (/^(g|그램|kg|킬로그램)$/i.test(u)) return 10;
+    if (/^(ml|밀리리터)$/i.test(u)) return base >= 200 ? 10 : 5;
+    if (/^(l|리터|ℓ)$/i.test(u)) return 0.1;
+    return base < 1 ? 0.25 : 1;
+  }
+  function flashEl(el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  function rangeText(lo, hi, unit, k) {         // 범위 재료(1~2큰술)는 양끝을 같이 늘리고 줄인다
+    const f = v => {
+      const x = v * k;
+      if (k === 1) return String(Math.round(x * 100) / 100);
+      return x >= 10 ? grp(Math.round(x)) : String(Math.round(x * 10) / 10);
+    };
+    return `${f(lo)}~${f(hi)}${unit || ''}`;
+  }
+  function applyScaleTo(box, k, flash) {        // 배수만큼 다시 계산해 글자만 갈아 끼운다
+    if (!box) return;
+    $$('[data-q]', box).forEach(q => {
+      q.textContent = scaleText(q.dataset.q, k);
+      if (flash) flashEl(q);
+    });
+    $$('[data-qr]', box).forEach(q => {
+      q.textContent = rangeText(parseFloat(q.dataset.qr), parseFloat(q.dataset.qh), q.dataset.qu, k);
+      if (flash) flashEl(q);
+    });
+    $$('.qin', box).forEach(inp => {
+      if (document.activeElement === inp) return;
+      const li = inp.closest('li');
+      const base = li ? parseFloat(li.dataset.base) : NaN;
+      if (isFinite(base)) inp.value = numIn(base * k);
+    });
+  }
+  function paintAnchor(root, a) {
+    const el = root ? $('[data-anchor]', root) : null;
+    if (!el) return;
+    if (a) { el.textContent = `${a.name} ${fmtQty(a.qty)}${a.unit} 기준`; el.hidden = false; }
+    else { el.textContent = ''; el.hidden = true; }
+  }
+  /* 재료 수량 편집기 — ctl.k() 는 지금 배수, ctl.set(배수, 기준) 이 둘을 함께 바꾼다 */
+  function bindIngEditor(box, ctl) {
+    if (!box) return;
+    function closeEdit(li) {
+      if (!li) return;
+      li.classList.remove('editing');
+      const v = $('.qview', li);
+      if (v) v.textContent = scaleText(v.dataset.q, ctl.k());
+    }
+    function openEdit(li) {
+      if (!li || li.classList.contains('editing')) return;
+      $$('li.editing', box).forEach(x => { if (x !== li) closeEdit(x); });
+      const base = parseFloat(li.dataset.base);
+      const inp = $('.qin', li);
+      if (!inp || !isFinite(base)) return;
+      li.dataset.k0 = String(ctl.k());
+      const a0 = ctl.anchor();
+      li.dataset.a0 = a0 ? JSON.stringify(a0) : '';
+      inp.value = numIn(base * ctl.k());
+      li.classList.add('editing');
+      setTimeout(() => { try { inp.focus({ preventScroll: true }); inp.select(); } catch (e) {} }, 20);
+    }
+    function commit(inp) {
+      const li = inp.closest('li');
+      if (!li) return;
+      const base = parseFloat(li.dataset.base);
+      const v = parseNumInput(inp.value);
+      if (!isFinite(base) || base <= 0 || !isFinite(v) || v <= 0) return;
+      ctl.set(v / base, { name: li.dataset.nm || '', base: base, unit: li.dataset.unit || '', qty: v });
+    }
+    function step(btn) {
+      const li = btn.closest('li');
+      if (!li) return;
+      if (!li.classList.contains('editing')) { openEdit(li); return; }
+      const base = parseFloat(li.dataset.base);
+      if (!isFinite(base) || base <= 0) return;
+      const unit = li.dataset.unit || '';
+      const inc = stepForUnit(unit, base);
+      let v = base * ctl.k() + (+btn.dataset.d > 0 ? inc : -inc);
+      v = Math.max(inc / 2, Math.round(v * 1000) / 1000);
+      const inp = $('.qin', li);
+      if (inp) inp.value = numIn(v);
+      ctl.set(v / base, { name: li.dataset.nm || '', base: base, unit: unit, qty: v });
+    }
+    box.addEventListener('click', e => {
+      const qv = e.target.closest && e.target.closest('.qview');
+      if (qv) { openEdit(qv.closest('li')); return; }
+      const qs = e.target.closest && e.target.closest('.qs');
+      if (qs) { e.preventDefault(); step(qs); }
+    });
+    box.addEventListener('input', e => {
+      const inp = e.target.closest && e.target.closest('.qin');
+      if (inp) commit(inp);
+    });
+    box.addEventListener('keydown', e => {
+      const inp = e.target.closest && e.target.closest('.qin');
+      if (!inp) return;
+      const li = inp.closest('li');
+      if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+      else if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation();      // 상세창까지 닫히지 않게
+        const k0 = parseFloat(li.dataset.k0);
+        const a0 = li.dataset.a0 ? JSON.parse(li.dataset.a0) : null;
+        if (isFinite(k0)) ctl.set(k0, a0);
+        closeEdit(li); inp.blur();
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const b = $('.qs[data-d="' + (e.key === 'ArrowUp' ? '1' : '-1') + '"]', li);
+        if (b) step(b);
+      }
+    });
+    box.addEventListener('focusout', e => {
+      const li = e.target.closest && e.target.closest('li.ed');
+      if (!li) return;
+      const to = e.relatedTarget;
+      if (to && li.contains(to)) return;      // − + 를 누른 것뿐이면 닫지 않는다
+      setTimeout(() => { if (li.contains(document.activeElement)) return; closeEdit(li); }, 80);
+    });
+  }
+
+  /* ---------- 분량 슬라이더 (0.1배 ~ 5배 · 1% 단위) ----------
+     로그 간격으로 배치해 1배 부근을 세밀하게 만지고, 슬라이더는 0.01배 단위로 스냅한다.
+     재료 수량을 직접 입력하면 1/6배 같은 값도 그대로 쓸 수 있으므로 스냅은 슬라이더에만 건다. */
+  const SC_MIN = 0.1, SC_MAX = 5, SC_SPAN = Math.log(SC_MAX / SC_MIN), SC_POS = 2000;
   const SC_PRESETS = [0.5, 1, 1.5, 2, 3, 4];
-  const snapK = k => Math.min(SC_MAX, Math.max(SC_MIN, Math.round(k * 20) / 20));
-  const kToPos = k => Math.round(SC_POS * Math.log(k / SC_MIN) / SC_SPAN);
+  const clampK = k => Math.min(SC_MAX, Math.max(0.01, +k || 0));
+  const snapK = k => Math.round(clampK(k) * 100) / 100;
+  const kToPos = k => Math.min(SC_POS, Math.max(0,
+    Math.round(SC_POS * Math.log(Math.max(SC_MIN, k) / SC_MIN) / SC_SPAN)));
   const posToK = p => SC_MIN * Math.exp(SC_SPAN * p / SC_POS);
-  const kLabel = k => String(+k.toFixed(2));
+  const kLabel = k => String(Math.round(k * 1000) / 1000);
   function scalerHTML(k, opts) {
     const o = opts || {};
     const pos = kToPos(k), pct = pos / SC_POS * 100;
-    const ticks = [0.25, 0.5, 1, 2, 3, 5].map(v => {
+    const ticks = [0.1, 0.5, 1, 2, 3, 5].map(v => {
       const x = kToPos(v) / SC_POS * 100;
       const st = x <= 3 ? 'left:0;transform:none' : x >= 97 ? 'left:auto;right:0;transform:none' : `left:${x.toFixed(2)}%`;
       return `<span style="${st}">${v}</span>`;
     }).join('');
     return `
       <div class="sc-top">
-        <span class="sc-val"><b data-scval>${kLabel(k)}</b>배</span>
+        <span class="sc-val"><b data-scval>${kLabel(k)}</b>배<span class="sc-anchor" data-anchor hidden></span></span>
         <button class="sc-reset" type="button" data-screset${k === 1 ? ' disabled' : ''}>↺ 1배로</button>
       </div>
       <input class="sc-range" type="range" min="0" max="${SC_POS}" step="1" value="${pos}" style="--p:${pct.toFixed(2)}%" aria-label="분량 배수" aria-valuetext="${kLabel(k)}배">
       <div class="sc-ticks" aria-hidden="true">${ticks}</div>
       <div class="seg" data-seg>${SC_PRESETS.map(v =>
         `<button type="button" data-k="${v}" aria-pressed="${k === v}">${v}x</button>`).join('')}</div>
-      ${o.hint ? `<p class="sc-hint">슬라이더를 끌어 0.25배~5배까지 자유롭게 조절됩니다.</p>` : ''}`;
+      ${o.hint ? `<p class="sc-hint">슬라이더로 0.1배~5배까지 1% 단위로 맞출 수 있고, 키보드 ←→ 로도 0.01씩 움직입니다.<br><b>재료의 수량을 누르면</b> 그 재료를 기준으로 나머지가 다시 계산됩니다(예: 계란 1알).</p>` : ''}`;
   }
   function bindScaler(root, k0, onChange) {
     if (!root) return null;
@@ -989,9 +1170,9 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     const val = root.querySelector('[data-scval]');
     const reset = root.querySelector('[data-screset]');
     const chips = $$('[data-seg] button', root);
-    let k = snapK(k0 || 1);
+    let k = clampK(k0 || 1);
     function paint(nk, flash, sync) {
-      k = snapK(nk);
+      k = clampK(nk);
       if (val) val.textContent = kLabel(k);
       if (range) {
         if (sync !== false) range.value = String(kToPos(k));
@@ -1002,14 +1183,14 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
       if (reset) reset.disabled = k === 1;
       onChange(k, !!flash);
     }
-    range.addEventListener('input', () => paint(posToK(+range.value), false, false));
+    range.addEventListener('input', () => paint(snapK(posToK(+range.value)), false, false));
     range.addEventListener('keydown', e => {
       if (e.key === 'Home') { e.preventDefault(); return paint(SC_MIN, false); }
       if (e.key === 'End') { e.preventDefault(); return paint(SC_MAX, false); }
       const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
       if (!d) return;
       e.preventDefault();
-      paint(k + d * (e.shiftKey ? 0.5 : 0.05), false);
+      paint(k + d * (e.shiftKey ? 0.1 : 0.01), false);
     });
     chips.forEach(b => b.addEventListener('click', () => paint(parseFloat(b.dataset.k), true)));
     if (reset) reset.addEventListener('click', () => paint(1, true));
@@ -1192,6 +1373,7 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
 
           <div class="block">
             <h4>재료<span class="kb" id="ingK"${k === 1 ? ' hidden' : ''}>×${kLabel(k)}</span></h4>
+            <p class="ing-hint" id="ingHint" hidden><b>수량을 누르면</b> 그 재료를 기준으로 나머지 재료가 다시 계산됩니다. (예: 계란 1알)</p>
             <div id="ings">${ingsHTML(r.ingGroups, k)}</div>
           </div>
 
@@ -1283,16 +1465,28 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
       openLightbox(img ? img.getAttribute('src') : '', b.dataset.cap, parseInt(b.dataset.t, 10));
     }));
 
-    // 분량 배수 — 슬라이더 · 프리셋 칩 · 1배로 되돌리기
+    // 분량 배수 — 슬라이더 · 프리셋 칩 · 1배로 되돌리기 + 재료 수량 직접 입력
     const ingK = $('#ingK');
-    bindScaler($('.scaler', $('#detail')), k, (nk, flash) => {
+    const ingsBox = $('#ings');
+    const scRoot = $('.scaler', $('#detail'));
+    const hint = $('#ingHint');
+    if (hint) hint.hidden = !(ingsBox && $('.ed', ingsBox));
+    let heldK = k, fromIng = false;
+    const onChange = (nk, flash) => {
+      heldK = nk;
       state.scale[id] = nk;
-      $$('#ings .qt').forEach(q => {
-        q.textContent = scaleText(q.dataset.q, nk);
-        if (flash) { q.classList.remove('flash'); void q.offsetWidth; q.classList.add('flash'); }
-      });
+      if (!fromIng) state.anchor[id] = null;        // 슬라이더로 움직이면 '기준 재료'는 해제
+      applyScaleTo(ingsBox, nk, flash);
+      paintAnchor(scRoot, state.anchor[id]);
       if (ingK) { ingK.textContent = '×' + kLabel(nk); ingK.hidden = nk === 1; }
+    };
+    const scaler = bindScaler(scRoot, k, onChange);
+    bindIngEditor(ingsBox, {
+      k: () => heldK,
+      anchor: () => state.anchor[id],
+      set: (nk, a) => { state.anchor[id] = a; fromIng = true; scaler.set(nk, true); fromIng = false; }
     });
+    paintAnchor(scRoot, state.anchor[id]);
 
     // 단계 체크
     $$('#steps .step').forEach(li => li.addEventListener('click', e => {
@@ -1316,7 +1510,26 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     return groups.map((g, gi) => {
       const list = `<ul class="ing-list">${g.items.map(it => {
         const [nm, qt] = splitIng(it);
-        return `<li><span class="nm">${esc(nm)}</span><span class="qt" data-q="${esc(qt)}">${esc(scaleText(qt, k))}</span></li>`;
+        const q = parseQty(qt);
+        const view = esc(scaleText(qt, k));
+        if (q && q.range && q.hi) {
+          return `<li><span class="nm">${esc(nm)}</span><span class="qt" data-qr="${q.base}" data-qh="${q.hi}" data-qu="${esc(q.unit)}">${esc(rangeText(q.base, q.hi, q.unit, k))}</span></li>`;
+        }
+        if (!q || q.range) {
+          return `<li><span class="nm">${esc(nm)}</span><span class="qt" data-q="${esc(qt)}">${view}</span></li>`;
+        }
+        return `<li class="ed" data-base="${q.base}" data-unit="${esc(q.unit)}" data-nm="${esc(nm)}">
+          <span class="nm">${esc(nm)}</span>
+          <span class="qwrap">
+            <button class="qt qview" type="button" data-q="${esc(qt)}" aria-label="${esc(nm)} 수량 직접 입력">${view}</button>
+            <span class="qedit">
+              <button class="qs" type="button" data-d="-1" tabindex="-1" aria-label="${esc(nm)} 줄이기">−</button>
+              <input class="qin" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${esc(numIn(q.base * k))}" aria-label="${esc(nm)} 수량">
+              <span class="qu">${esc(q.unit)}</span>
+              <button class="qs" type="button" data-d="1" tabindex="-1" aria-label="${esc(nm)} 늘리기">+</button>
+            </span>
+          </span>
+        </li>`;
       }).join('')}</ul>`;
       if (gi === 0) return list;
       return `<div class="ing-sub"><div class="t">${esc(g.label)}</div>${list}</div>`;
@@ -1460,13 +1673,22 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     $$('#sauceGrid .sc[data-sauce]').forEach(root => {
       const i = +root.dataset.sauce;
       const box = $(`[data-ing="${i}"]`);
-      bindScaler(root, state.scale['s' + i] || 1, (nk, flash) => {
-        state.scale['s' + i] = nk;
-        $$('.qt', box).forEach(q => {
-          q.textContent = scaleText(q.dataset.q, nk);
-          if (flash) { q.classList.remove('flash'); void q.offsetWidth; q.classList.add('flash'); }
-        });
+      const key = 's' + i;
+      let heldK = state.scale[key] || 1, fromIng = false;
+      const onChange = (nk, flash) => {
+        heldK = nk;
+        state.scale[key] = nk;
+        if (!fromIng) state.anchor[key] = null;
+        applyScaleTo(box, nk, flash);
+        paintAnchor(root, state.anchor[key]);
+      };
+      const sc = bindScaler(root, heldK, onChange);
+      bindIngEditor(box, {
+        k: () => heldK,
+        anchor: () => state.anchor[key],
+        set: (nk, a) => { state.anchor[key] = a; fromIng = true; sc.set(nk, true); fromIng = false; }
       });
+      paintAnchor(root, state.anchor[key]);
     });
   }
 
