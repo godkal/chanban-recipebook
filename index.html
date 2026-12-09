@@ -1005,6 +1005,10 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
     return null;
   }
   const numIn = v => String(Math.round(v * 1000) / 1000);
+  const fmtIn = v => {                           // 입력칸에도 화면에 보이는 값과 같은 숫자를 넣는다
+    const x = parseNumInput(fmtQty(v));
+    return numIn(isFinite(x) && x > 0 ? x : v);
+  };
   function parseNumInput(sx) {                 // '1', '0.5', '1/2', '1 1/2' 모두 받는다
     const s = String(sx == null ? '' : sx).replace(/,/g, '').trim();
     let m = s.match(/^(\d+(?:\.\d+)?)\s+(\d+)\s*\/\s*(\d+)$/);
@@ -1045,7 +1049,7 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
       if (document.activeElement === inp) return;
       const li = inp.closest('li');
       const base = li ? parseFloat(li.dataset.base) : NaN;
-      if (isFinite(base)) inp.value = numIn(base * k);
+      if (isFinite(base)) inp.value = fmtIn(base * k);
     });
   }
   function paintAnchor(root, a) {
@@ -1072,7 +1076,7 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
       li.dataset.k0 = String(ctl.k());
       const a0 = ctl.anchor();
       li.dataset.a0 = a0 ? JSON.stringify(a0) : '';
-      inp.value = numIn(base * ctl.k());
+      inp.value = fmtIn(base * ctl.k());
       li.classList.add('editing');
       setTimeout(() => { try { inp.focus({ preventScroll: true }); inp.select(); } catch (e) {} }, 20);
     }
@@ -1095,7 +1099,7 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
       let v = base * ctl.k() + (+btn.dataset.d > 0 ? inc : -inc);
       v = Math.max(inc / 2, Math.round(v * 1000) / 1000);
       const inp = $('.qin', li);
-      if (inp) inp.value = numIn(v);
+      if (inp) inp.value = fmtIn(v);
       ctl.set(v / base, { name: li.dataset.nm || '', base: base, unit: unit, qty: v });
     }
     box.addEventListener('click', e => {
