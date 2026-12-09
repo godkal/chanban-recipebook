@@ -1078,7 +1078,7 @@ const DATA = {"recipes":[{"cat":"egg","title":"완벽한 계란 프라이","time
       li.dataset.a0 = a0 ? JSON.stringify(a0) : '';
       inp.value = fmtIn(base * ctl.k());
       li.classList.add('editing');
-      setTimeout(() => { try { inp.focus({ preventScroll: true }); inp.select(); } catch (e) {} }, 20);
+      setTimeout(() => { try { inp.focus(); inp.select(); } catch (e) {} }, 20);
     }
     function commit(inp) {
       const li = inp.closest('li');
